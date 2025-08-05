@@ -1,0 +1,23 @@
+{
+    "inputs": [
+        {
+            "type": "promptString",
+            "id": "miro-token",
+            "description": "Miro OAuth Access Token",
+            "password": true
+        }
+    ],
+    "servers": {
+        "mcp-miro": {
+            "type": "stdio",
+            "command": "/opt/homebrew/bin/node",
+            "args": [
+                "",
+                "--token", ""
+            ],
+            "env": {
+                "MIRO_ACCESS_TOKEN": ""
+            },
+        }
+    }
+}

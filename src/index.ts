@@ -361,6 +361,166 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
           required: ["boardId", "shape"],
         },
       },
+      {
+        name: "get_board_items",
+        description: "Get all items from a Miro board",
+        inputSchema: {
+          type: "object",
+          properties: {
+            boardId: {
+              type: "string",
+              description: "ID of the board to get items from",
+            },
+          },
+          required: ["boardId"],
+        },
+      },
+      {
+        name: "export_board_as_image",
+        description: "Export a Miro board as an image (Enterprise feature with fallback options). Returns export URL or structured data depending on account type.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            boardId: {
+              type: "string",
+              description: "ID of the board to export",
+            },
+            format: {
+              type: "string",
+              description: "Export format preference",
+              enum: ["png", "jpg", "pdf"],
+              default: "png",
+            },
+            quality: {
+              type: "string",
+              description: "Export quality preference",
+              enum: ["low", "medium", "high"],
+              default: "high",
+            },
+            fallbackToItems: {
+              type: "boolean",
+              description: "Whether to fallback to item collection if Enterprise export fails",
+              default: true,
+            },
+          },
+          required: ["boardId"],
+        },
+      },
+      {
+        name: "export_board_structured_data",
+        description: "Export a Miro board as structured JSON data with frames, items, and layout information",
+        inputSchema: {
+          type: "object",
+          properties: {
+            boardId: {
+              type: "string",
+              description: "ID of the board to export",
+            },
+          },
+          required: ["boardId"],
+        },
+      },
+      {
+        name: "export_board_as_markdown",
+        description: "Export a Miro board as markdown text (useful for text-based items like sticky notes and text)",
+        inputSchema: {
+          type: "object",
+          properties: {
+            boardId: {
+              type: "string",
+              description: "ID of the board to export",
+            },
+          },
+          required: ["boardId"],
+        },
+      },
+      {
+        name: "export_board_as_html",
+        description: "Export a Miro board as a visual HTML page with CSS styling and layout",
+        inputSchema: {
+          type: "object",
+          properties: {
+            boardId: {
+              type: "string",
+              description: "ID of the board to export",
+            },
+          },
+          required: ["boardId"],
+        },
+      },
+      {
+        name: "check_enterprise_features",
+        description: "Check if Enterprise Board Export features are available for the current account",
+        inputSchema: {
+          type: "object",
+          properties: {},
+        },
+      },
+      {
+        name: "export_multiple_boards",
+        description: "Export multiple Miro boards at once (Enterprise feature only)",
+        inputSchema: {
+          type: "object",
+          properties: {
+            boardIds: {
+              type: "array",
+              items: {
+                type: "string",
+              },
+              description: "Array of board IDs to export",
+              minItems: 1,
+              maxItems: 10,
+            },
+          },
+          required: ["boardIds"],
+        },
+      },
+      {
+        name: "export_board_as_image_file",
+        description: "Export a Miro board as an image file using HTML rendering (requires Puppeteer). Returns file path and optionally base64 data.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            boardId: {
+              type: "string",
+              description: "ID of the board to export",
+            },
+            format: {
+              type: "string",
+              description: "Image format",
+              enum: ["png", "jpeg", "webp"],
+              default: "png",
+            },
+            quality: {
+              type: "number",
+              description: "Image quality (1-100, only for jpeg/webp)",
+              minimum: 1,
+              maximum: 100,
+              default: 90,
+            },
+            width: {
+              type: "number",
+              description: "Viewport width in pixels",
+              default: 1200,
+            },
+            height: {
+              type: "number", 
+              description: "Viewport height in pixels",
+              default: 800,
+            },
+            outputDir: {
+              type: "string",
+              description: "Output directory for the image file",
+            },
+            returnBase64: {
+              type: "boolean",
+              description: "Whether to return base64 encoded image data",
+              default: false,
+            },
+          },
+          required: ["boardId"],
+        },
+      },
     ],
   };
 });
@@ -458,6 +618,20 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       };
     }
 
+    case "get_board_items": {
+      const { boardId } = request.params.arguments as any;
+      const items = await miroClient.getBoardItems(boardId);
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(items, null, 2),
+          },
+        ],
+      };
+    }
+
     case "create_shape": {
       const { boardId, shape, content, style, position, geometry } = request
         .params.arguments as any;
@@ -480,6 +654,245 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           },
         ],
       };
+    }
+
+    case "export_board_as_image": {
+      const { boardId, format = "png", quality = "high", fallbackToItems = true } = request.params.arguments as any;
+      
+      try {
+        const result = await miroClient.exportBoardAsImage(boardId, { format, quality, fallbackToItems });
+        
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Board Export Result:
+Export Type: ${result.exportType}
+Success: ${result.success}
+${result.exportUrl ? `Export URL: ${result.exportUrl}` : ''}
+${result.error ? `Error: ${result.error}` : ''}
+${result.data ? `Data: ${JSON.stringify(result.data, null, 2)}` : ''}`,
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Export failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            },
+          ],
+        };
+      }
+    }
+
+    case "export_board_structured_data": {
+      const { boardId } = request.params.arguments as any;
+      
+      try {
+        const result = await miroClient.exportBoardAsStructuredData(boardId);
+        
+        return {
+          content: [
+            {
+              type: "text",
+              text: result.success 
+                ? `Structured Data Export:\n${JSON.stringify(result.data, null, 2)}`
+                : `Export failed: ${result.error}`,
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Export failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            },
+          ],
+        };
+      }
+    }
+
+    case "export_board_as_markdown": {
+      const { boardId } = request.params.arguments as any;
+      
+      try {
+        const result = await miroClient.exportBoardAsMarkdown(boardId);
+        
+        return {
+          content: [
+            {
+              type: "text",
+              text: result.success 
+                ? `Markdown Export:\n\n${result.markdown}`
+                : `Export failed: ${result.error}`,
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Export failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            },
+          ],
+        };
+      }
+    }
+
+    case "check_enterprise_features": {
+      try {
+        const result = await miroClient.checkEnterpriseFeatures();
+        
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Enterprise Features Check:
+Has Enterprise Export: ${result.hasEnterpriseExport}
+${result.error ? `Note: ${result.error}` : 'All enterprise features are available!'}`,
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Feature check failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            },
+          ],
+        };
+      }
+    }
+
+    case "export_multiple_boards": {
+      const { boardIds } = request.params.arguments as any;
+      
+      try {
+        const results = await miroClient.exportMultipleBoards(boardIds);
+        
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Multiple Boards Export Results:
+${results.map(result => 
+  `Board ID: ${result.boardId}
+Export Link: ${result.exportLink}
+Expires At: ${result.expiresAt}`
+).join('\n\n')}`,
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Multiple boards export failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            },
+          ],
+        };
+      }
+    }
+
+    case "export_board_as_image_file": {
+      const { 
+        boardId, 
+        format = "png", 
+        quality = 90, 
+        width = 1200, 
+        height = 800, 
+        outputDir, 
+        returnBase64 = false 
+      } = request.params.arguments as any;
+      
+      try {
+        const result = await miroClient.exportBoardAsImageFile(boardId, { 
+          format, 
+          quality, 
+          width, 
+          height, 
+          outputDir, 
+          returnBase64 
+        });
+        
+        if (result.success) {
+          return {
+            content: [
+              {
+                type: "text",
+                text: `✅ Board exported as ${format.toUpperCase()} image successfully!
+File Path: ${result.imagePath}
+${result.imageBase64 ? `Base64 Data: ${result.imageBase64.substring(0, 100)}...` : ''}`,
+              },
+            ],
+          };
+        } else {
+          return {
+            content: [
+              {
+                type: "text",
+                text: `❌ Image export failed: ${result.error}`,
+              },
+            ],
+          };
+        }
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Export failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            },
+          ],
+        };
+      }
+    }
+
+    case "export_board_as_html": {
+      const { boardId } = request.params.arguments as any;
+      
+      try {
+        const result = await miroClient.exportBoardAsHTML(boardId);
+        
+        if (result.success && result.html) {
+          return {
+            content: [
+              {
+                type: "text",
+                text: "✅ Board exported as HTML successfully!",
+              },
+              {
+                type: "text", 
+                text: result.html,
+              },
+            ],
+          };
+        } else {
+          return {
+            content: [
+              {
+                type: "text",
+                text: `❌ HTML export failed: ${result.error}`,
+              },
+            ],
+          };
+        }
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Export failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            },
+          ],
+        };
+      }
     }
 
     default:
